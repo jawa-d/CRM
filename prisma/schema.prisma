@@ -1,0 +1,699 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  PENDING
+}
+
+enum Language {
+  AR
+  EN
+}
+
+enum Theme {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  COMPANY
+}
+
+enum CompanyStatus {
+  ACTIVE
+  INACTIVE
+  STRATEGIC
+  ARCHIVED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum LeadStage {
+  NEW
+  CONTACTED
+  QUALIFIED
+  QUOTATION
+  NEGOTIATION
+  WON
+  LOST
+  ARCHIVED
+}
+
+enum OpportunityStage {
+  NEW
+  QUALIFIED
+  QUOTATION
+  NEGOTIATION
+  WON
+  LOST
+  ON_HOLD
+}
+
+enum QuotationStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SENT
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum DiscountType {
+  NONE
+  PERCENTAGE
+  FIXED
+}
+
+enum FollowUpType {
+  PHONE_CALL
+  WHATSAPP
+  EMAIL
+  MEETING
+  COMPANY_VISIT
+  OTHER
+}
+
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum Currency {
+  IQD
+  USD
+}
+
+enum ActivityType {
+  LEAD_CREATED
+  LEAD_UPDATED
+  STATUS_CHANGED
+  PHONE_CALL
+  WHATSAPP
+  EMAIL
+  MEETING
+  VISIT
+  QUOTATION_CREATED
+  QUOTATION_SENT
+  OPPORTUNITY_CREATED
+  FOLLOW_UP_CREATED
+  FOLLOW_UP_COMPLETED
+  TASK_CREATED
+  NOTE_ADDED
+}
+
+enum NotificationType {
+  LEAD_ASSIGNED
+  FOLLOW_UP_DUE
+  FOLLOW_UP_OVERDUE
+  QUOTATION_EXPIRING
+  OPPORTUNITY_UPDATED
+  TASK_ASSIGNED
+  SYSTEM
+}
+
+model User {
+  id                    String         @id @default(cuid())
+  employeeCode          String?        @unique
+  firstName             String
+  lastName              String
+  displayName           String
+  email                 String         @unique
+  phone                 String?
+  department            String?
+  jobTitle              String?
+  avatarUrl             String?
+  passwordHash          String?
+  emailVerifiedAt       DateTime?
+  language              Language       @default(AR)
+  theme                 Theme          @default(SYSTEM)
+  status                UserStatus     @default(PENDING)
+  lastLoginAt           DateTime?
+  failedLoginAttempts   Int            @default(0)
+  lockedUntil           DateTime?
+  passwordChangedAt     DateTime?
+  mustChangePassword    Boolean        @default(false)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  managedCompanies      Company[]      @relation("CompanyAccountManager")
+  assignedLeads         Lead[]         @relation("LeadAssignedTo")
+  assignedOpportunities Opportunity[]  @relation("OpportunityAssignedTo")
+  createdQuotations     Quotation[]    @relation("QuotationCreatedBy")
+  approvedQuotations    Quotation[]    @relation("QuotationApprovedBy")
+  assignedFollowUps     FollowUp[]     @relation("FollowUpAssignedTo")
+  createdFollowUps      FollowUp[]     @relation("FollowUpCreatedBy")
+  visits                Visit[]        @relation("VisitEmployee")
+  assignedTasks         Task[]         @relation("TaskAssignedTo")
+  createdTasks          Task[]         @relation("TaskCreatedBy")
+  notes                 Note[]
+  activities            Activity[]
+  notifications         Notification[]
+  attachments           Attachment[]
+  auditLogs             AuditLog[]
+  roles                 UserRole[]
+
+  @@index([status])
+  @@index([department])
+}
+
+model Role {
+  id            String           @id @default(cuid())
+  name          String           @unique
+  displayNameAr String
+  displayNameEn String
+  description   String?
+  isSystem      Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  users         UserRole[]
+  permissions   RolePermission[]
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  module      String
+  action      String
+  description String?
+  roles       RolePermission[]
+
+  @@index([module])
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@id([roleId, permissionId])
+}
+
+model Customer {
+  id            String        @id @default(cuid())
+  customerType  CustomerType
+  displayName   String
+  companyId     String?       @unique
+  company       Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  leads         Lead[]
+  opportunities Opportunity[]
+  quotations    Quotation[]
+
+  @@index([customerType])
+  @@index([displayName])
+}
+
+model Company {
+  id               String        @id @default(cuid())
+  companyCode      String        @unique
+  name             String
+  nameEn           String?
+  industry         String?
+  companySize      String?
+  website          String?
+  email            String?
+  phone            String?
+  secondaryPhone   String?
+  governorate      String?
+  address          String?
+  status           CompanyStatus @default(ACTIVE)
+  accountManagerId String?
+  archivedAt       DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  accountManager   User?         @relation("CompanyAccountManager", fields: [accountManagerId], references: [id], onDelete: SetNull)
+  customer         Customer?
+  contacts         Contact[]
+  leads            Lead[]
+  opportunities    Opportunity[]
+  quotations       Quotation[]
+  followUps        FollowUp[]
+  visits           Visit[]
+  tasks            Task[]
+  notes            Note[]
+  activities       Activity[]
+  attachments      Attachment[]
+
+  @@index([name])
+  @@index([status])
+  @@index([accountManagerId])
+}
+
+model Contact {
+  id             String        @id @default(cuid())
+  companyId      String?
+  firstName      String
+  lastName       String
+  jobTitle       String?
+  department     String?
+  phone          String?
+  secondaryPhone String?
+  whatsapp       String?
+  email          String?
+  isPrimary      Boolean       @default(false)
+  notes          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  company        Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  leads          Lead[]
+  opportunities  Opportunity[]
+  quotations     Quotation[]
+  followUps      FollowUp[]
+  visits         Visit[]
+  notesList      Note[]
+  activities     Activity[]
+  attachments    Attachment[]
+
+  @@index([companyId])
+  @@index([phone])
+  @@index([email])
+}
+
+model InsuranceType {
+  id            String        @id @default(cuid())
+  code          String        @unique
+  nameAr        String
+  nameEn        String
+  description   String?
+  isActive      Boolean       @default(true)
+  sortOrder     Int           @default(0)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  leads         Lead[]
+  opportunities Opportunity[]
+  quotations    Quotation[]
+}
+
+model LeadSource {
+  id            String        @id @default(cuid())
+  nameAr        String
+  nameEn        String
+  key           String        @unique
+  isActive      Boolean       @default(true)
+  sortOrder     Int           @default(0)
+  leads         Lead[]
+  opportunities Opportunity[]
+}
+
+model Lead {
+  id                  String         @id @default(cuid())
+  leadNumber          String         @unique
+  customerType        CustomerType
+  customerId          String?
+  firstName           String?
+  lastName            String?
+  companyId           String?
+  contactId           String?
+  phone               String?
+  secondaryPhone      String?
+  email               String?
+  governorate         String?
+  address             String?
+  insuranceTypeId     String?
+  estimatedSumInsured Decimal?       @db.Decimal(18, 2)
+  estimatedPremium    Decimal?       @db.Decimal(18, 2)
+  currency            Currency       @default(IQD)
+  description         String?
+  sourceId            String?
+  assignedToId        String?
+  priority            Priority       @default(MEDIUM)
+  stage               LeadStage      @default(NEW)
+  expectedCloseDate   DateTime?
+  nextFollowUpAt      DateTime?
+  lostReason          String?
+  wonAt               DateTime?
+  lostAt              DateTime?
+  archivedAt          DateTime?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  customer            Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  company             Company?       @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact             Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  insuranceType       InsuranceType? @relation(fields: [insuranceTypeId], references: [id], onDelete: SetNull)
+  source              LeadSource?    @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  assignedTo          User?          @relation("LeadAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  opportunities       Opportunity[]
+  quotations          Quotation[]
+  followUps           FollowUp[]
+  tasks               Task[]
+  notes               Note[]
+  activities          Activity[]
+  attachments         Attachment[]
+
+  @@index([stage])
+  @@index([assignedToId])
+  @@index([nextFollowUpAt])
+  @@index([createdAt])
+  @@index([companyId])
+}
+
+model Opportunity {
+  id                String           @id @default(cuid())
+  opportunityNumber String           @unique
+  name              String
+  customerId        String?
+  companyId         String?
+  contactId         String?
+  leadId            String?
+  insuranceTypeId   String?
+  stage             OpportunityStage @default(NEW)
+  sumInsured        Decimal?         @db.Decimal(18, 2)
+  expectedPremium   Decimal?         @db.Decimal(18, 2)
+  currency          Currency         @default(IQD)
+  probability       Int              @default(0)
+  expectedCloseDate DateTime?
+  assignedToId      String?
+  sourceId          String?
+  description       String?
+  lostReason        String?
+  wonAt             DateTime?
+  lostAt            DateTime?
+  archivedAt        DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  customer          Customer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  company           Company?         @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact           Contact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  lead              Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  insuranceType     InsuranceType?   @relation(fields: [insuranceTypeId], references: [id], onDelete: SetNull)
+  assignedTo        User?            @relation("OpportunityAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  source            LeadSource?      @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  quotations        Quotation[]
+  followUps         FollowUp[]
+  visits            Visit[]
+  tasks             Task[]
+  notes             Note[]
+  activities        Activity[]
+  attachments       Attachment[]
+
+  @@index([stage])
+  @@index([assignedToId])
+  @@index([expectedCloseDate])
+  @@index([companyId])
+  @@index([leadId])
+}
+
+model Quotation {
+  id              String          @id @default(cuid())
+  quotationNumber String          @unique
+  customerType    CustomerType
+  customerId      String?
+  companyId       String?
+  contactId       String?
+  leadId          String?
+  opportunityId   String?
+  insuranceTypeId String?
+  sumInsured      Decimal?        @db.Decimal(18, 2)
+  currency        Currency        @default(IQD)
+  basePremium     Decimal         @db.Decimal(18, 2)
+  discountType    DiscountType    @default(NONE)
+  discountValue   Decimal?        @db.Decimal(18, 2)
+  discountAmount  Decimal?        @db.Decimal(18, 2)
+  finalPremium    Decimal         @db.Decimal(18, 2)
+  status          QuotationStatus @default(DRAFT)
+  validFrom       DateTime?
+  validUntil      DateTime?
+  terms           String?
+  conditions      String?
+  notes           String?
+  createdById     String?
+  approvedById    String?
+  approvedAt      DateTime?
+  sentAt          DateTime?
+  acceptedAt      DateTime?
+  rejectedAt      DateTime?
+  archivedAt      DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  customer        Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  company         Company?        @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact         Contact?        @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  lead            Lead?           @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  opportunity     Opportunity?    @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  insuranceType   InsuranceType?  @relation(fields: [insuranceTypeId], references: [id], onDelete: SetNull)
+  createdBy       User?           @relation("QuotationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy      User?           @relation("QuotationApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  notesList       Note[]
+  activities      Activity[]
+  attachments     Attachment[]
+
+  @@index([status])
+  @@index([validUntil])
+  @@index([companyId])
+  @@index([opportunityId])
+}
+
+model FollowUp {
+  id            String         @id @default(cuid())
+  leadId        String?
+  companyId     String?
+  contactId     String?
+  opportunityId String?
+  assignedToId  String?
+  type          FollowUpType
+  scheduledAt   DateTime
+  completedAt   DateTime?
+  status        FollowUpStatus @default(PENDING)
+  priority      Priority       @default(MEDIUM)
+  subject       String
+  notes         String?
+  outcome       String?
+  nextAction    String?
+  createdById   String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  lead          Lead?          @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  company       Company?       @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact       Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  opportunity   Opportunity?   @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  assignedTo    User?          @relation("FollowUpAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy     User?          @relation("FollowUpCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([scheduledAt])
+  @@index([assignedToId])
+  @@index([status])
+  @@index([leadId])
+  @@index([opportunityId])
+}
+
+model Visit {
+  id                   String       @id @default(cuid())
+  visitNumber          String       @unique
+  companyId            String?
+  contactId            String?
+  opportunityId        String?
+  employeeId           String?
+  visitDate            DateTime
+  startTime            DateTime?
+  endTime              DateTime?
+  purpose              String
+  discussion           String?
+  customerRequirements String?
+  result               String?
+  nextAction           String?
+  nextFollowUpAt       DateTime?
+  notes                String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  company              Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact              Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  opportunity          Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  employee             User?        @relation("VisitEmployee", fields: [employeeId], references: [id], onDelete: SetNull)
+  notesList            Note[]
+  activities           Activity[]
+  attachments          Attachment[]
+
+  @@index([visitDate])
+  @@index([companyId])
+  @@index([employeeId])
+}
+
+model Task {
+  id            String       @id @default(cuid())
+  title         String
+  description   String?
+  leadId        String?
+  companyId     String?
+  opportunityId String?
+  assignedToId  String?
+  createdById   String?
+  priority      Priority     @default(MEDIUM)
+  status        TaskStatus   @default(TODO)
+  dueAt         DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  lead          Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  company       Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  assignedTo    User?        @relation("TaskAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy     User?        @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([dueAt])
+  @@index([assignedToId])
+  @@index([status])
+}
+
+model Note {
+  id            String       @id @default(cuid())
+  content       String
+  createdById   String?
+  leadId        String?
+  companyId     String?
+  contactId     String?
+  opportunityId String?
+  quotationId   String?
+  visitId       String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  createdBy     User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  lead          Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  company       Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact       Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  quotation     Quotation?   @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  visit         Visit?       @relation(fields: [visitId], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+  @@index([companyId])
+  @@index([opportunityId])
+  @@index([createdAt])
+}
+
+model Activity {
+  id            String       @id @default(cuid())
+  type          ActivityType
+  title         String
+  description   String?
+  userId        String?
+  leadId        String?
+  companyId     String?
+  contactId     String?
+  opportunityId String?
+  quotationId   String?
+  visitId       String?
+  metadata      Json?
+  createdAt     DateTime     @default(now())
+  user          User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  lead          Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  company       Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact       Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  quotation     Quotation?   @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  visit         Visit?       @relation(fields: [visitId], references: [id], onDelete: SetNull)
+
+  @@index([leadId, createdAt])
+  @@index([companyId, createdAt])
+  @@index([opportunityId, createdAt])
+  @@index([quotationId, createdAt])
+  @@index([createdAt])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+model Attachment {
+  id              String       @id @default(cuid())
+  fileName        String
+  originalName    String
+  mimeType        String
+  fileSize        Int
+  storageProvider String
+  storageKey      String
+  url             String?
+  uploadedById    String?
+  leadId          String?
+  companyId       String?
+  contactId       String?
+  opportunityId   String?
+  quotationId     String?
+  visitId         String?
+  createdAt       DateTime     @default(now())
+  uploadedBy      User?        @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  lead            Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  company         Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  contact         Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  opportunity     Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  quotation       Quotation?   @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  visit           Visit?       @relation(fields: [visitId], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+  @@index([companyId])
+  @@index([opportunityId])
+  @@index([quotationId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String
+  oldValues  Json?
+  newValues  Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model BusinessSequence {
+  key       String   @id
+  value     Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
