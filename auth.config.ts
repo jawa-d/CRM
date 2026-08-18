@@ -9,6 +9,7 @@ function permissionForPath(pathname: string) {
 }
 
 export const authConfig = {
+  secret: process.env.AUTH_SECRET,
   trustHost: true,
   pages: {
     signIn: "/login",
